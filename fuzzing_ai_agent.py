@@ -1,9 +1,10 @@
 import random
+import math
 import logging
-from typing import List, Tuple, Any, Callable
+from typing import List, Tuple, Any, Callable, Union
 
 from simple_calculator import SimpleCalculator
-from fuzzing_test import FuzzTester
+from advanced_calculator import AdvancedCalculator
 
 class FuzzingAIAgent:
     """
@@ -15,163 +16,173 @@ class FuzzingAIAgent:
     - Самоулучшающийся механизм поиска уязвимостей
     """
     
-    def __init__(self, calculator: SimpleCalculator):
+    def __init__(self, 
+                 simple_calculator: SimpleCalculator, 
+                 advanced_calculator: AdvancedCalculator,
+                 learning_rates: dict = None):
         """
-        Инициализация AI-агента для фаззинг-тестирования.
+        Инициализация AI-агента с двумя калькуляторами.
         
-        @param calculator: Экземпляр калькулятора для тестирования
+        @param simple_calculator: Простой калькулятор
+        @param advanced_calculator: Расширенный калькулятор
+        @param learning_rates: Коэффициенты обучения
         """
-        self.calculator = calculator
-        self.fuzzer = FuzzTester(calculator)
+        self.simple_calculator = simple_calculator
+        self.advanced_calculator = advanced_calculator
         
         # Параметры обучения
-        self.learning_rate = 0.1
-        self.exploration_rate = 0.2
-        
-        # Базы знаний
-        self.vulnerability_history: List[Tuple[str, Any, Any, str]] = []
-        self.test_strategy_weights = {
-            "random": 0.3,
-            "edge": 0.3,
-            "extreme": 0.2,
-            "mathematical": 0.2
+        self.learning_rates = learning_rates or {
+            'random': 0.1,     # Консервативный
+            'edge': 0.2,        # Более агрессивный
+            'extreme': 0.05,    # Очень осторожный
+            'mathematical': 0.3 # Максимально адаптивный
         }
+        
+        # История уязвимостей
+        self.vulnerability_history: List[Tuple[str, Any, Any, str]] = []
         
         # Настройка логирования
         logging.basicConfig(level=logging.INFO)
         self.logger = logging.getLogger(__name__)
     
-    def adaptive_test_case_generation(self) -> List[Tuple[float, float]]:
+    def adaptive_test_case_generation(self, is_advanced: bool = False) -> List[Tuple[Any, ...]]:
         """
-        Адаптивная генерация тестовых случаев с учетом предыдущих результатов.
+        Адаптивная генерация тестовых случаев.
         
+        @param is_advanced: Флаг для генерации тестов для расширенного калькулятора
         @return: Список сгенерированных тестовых случаев
         """
         test_cases = []
-        strategies_map = {
-            "random_cases": self._generate_random_cases,
-            "edge_cases": self._generate_edge_cases,
-            "extreme_cases": self._generate_extreme_cases,
-            "mathematical_anomalies": self._generate_mathematical_anomalies
-        }
         
-        # Выбор стратегий на основе весов
-        for strategy_name, strategy_func in strategies_map.items():
-            if random.random() < self.test_strategy_weights[strategy_name.split('_')[0]]:
-                test_cases.extend(strategy_func())
+        if not is_advanced:
+            # Тесты для простого калькулятора
+            scalar_strategies = [
+                lambda: (random.uniform(-1000, 1000), random.uniform(-1000, 1000)),
+                lambda: (0, random.uniform(-1000, 1000)),
+                lambda: (float('inf'), random.uniform(-1000, 1000)),
+                lambda: (float('nan'), random.uniform(-1000, 1000))
+            ]
+            test_cases.extend(random.choice(scalar_strategies)() for _ in range(100))
+        else:
+            # Тесты для расширенного калькулятора
+            scalar_strategies = [
+                lambda: (random.uniform(-1000, 1000), random.uniform(-1000, 1000)),
+                lambda: ([1, 2, 3], [4, 5, 6]),  # Векторные операции
+                lambda: (0, random.uniform(-1000, 1000)),
+                lambda: (float('inf'), random.uniform(-1000, 1000))
+            ]
+            
+            trig_strategies = [
+                lambda: (math.pi/2, 'sin'),   # Особые углы
+                lambda: (math.pi, 'cos'),
+                lambda: (math.pi/4, 'tan')
+            ]
+            
+            test_cases.extend(random.choice(scalar_strategies)() for _ in range(100))
+            test_cases.extend(random.choice(trig_strategies)() for _ in range(20))
         
         return test_cases
     
-    def _generate_random_cases(self, num_cases: int = 500) -> List[Tuple[float, float]]:
-        """Генерация случайных тестовых случаев"""
-        return [(random.uniform(-1e6, 1e6), random.uniform(-1e6, 1e6)) 
-                for _ in range(num_cases)]
-    
-    def _generate_edge_cases(self, num_cases: int = 100) -> List[Tuple[float, float]]:
-        """Генерация краевых случаев"""
-        return [
-            (0, 0), (1, 0), (0, 1),
-            (float('inf'), float('inf')),
-            (float('nan'), float('nan')),
-            (-1, -1)
-        ]
-    
-    def _generate_extreme_cases(self, num_cases: int = 50) -> List[Tuple[float, float]]:
-        """Генерация экстремальных математических случаев"""
-        import sys
-        return [
-            (sys.float_info.max, sys.float_info.max),
-            (sys.float_info.min, sys.float_info.min),
-            (1e308, 1e308),
-            (-1e308, -1e308)
-        ]
-    
-    def _generate_mathematical_anomalies(self, num_cases: int = 50) -> List[Tuple[float, float]]:
-        """Генерация математически аномальных случаев"""
-        return [
-            (float('inf'), 0),
-            (0, float('inf')),
-            (float('nan'), 1),
-            (1, float('nan'))
-        ]
-    
-    def intelligent_test_method(self, method: Callable, method_name: str):
+    def intelligent_test_method(self, 
+                                method: Callable, 
+                                method_name: str, 
+                                is_advanced: bool = False):
         """
-        Интеллектуальное тестирование метода с адаптивной стратегией.
+        Интеллектуальное тестирование метода.
         
         @param method: Метод для тестирования
         @param method_name: Имя тестируемого метода
+        @param is_advanced: Флаг для расширенного калькулятора
         """
-        test_cases = self.adaptive_test_case_generation()
+        test_cases = self.adaptive_test_case_generation(is_advanced)
         
-        for a, b in test_cases:
+        for *args, in test_cases:
             try:
-                result = method(a, b)
-                
-                # Анализ результата с точки зрения машинного обучения
-                self._analyze_result(method_name, a, b, result)
+                result = method(*args)
+                self._analyze_result(method_name, args, result, is_advanced)
             
             except Exception as e:
-                # Регистрация уязвимостей
-                vulnerability = (method_name, a, b, str(e))
+                vulnerability = (method_name, args, str(e), "advanced" if is_advanced else "simple")
                 self.vulnerability_history.append(vulnerability)
                 self.logger.warning(f"Уязвимость в {method_name}: {vulnerability}")
                 
-                # Адаптация стратегий тестирования
+                # Динамическая адаптация коэффициентов обучения
                 self._update_learning_strategy(vulnerability)
     
-    def _analyze_result(self, method_name: str, a: float, b: float, result: float):
+    def _analyze_result(self, method_name: str, args: Tuple, result: Any, is_advanced: bool):
         """
         Анализ результата с точки зрения машинного обучения.
         
         @param method_name: Имя метода
-        @param a: Первый операнд
-        @param b: Второй операнд
+        @param args: Аргументы метода
         @param result: Результат выполнения
+        @param is_advanced: Флаг для расширенного калькулятора
         """
         import math
         
         # Проверка на математические аномалии
-        if math.isnan(result) or math.isinf(result):
+        if isinstance(result, (list, float)) and (
+            (isinstance(result, list) and any(math.isnan(x) or math.isinf(x) for x in result)) or
+            (isinstance(result, float) and (math.isnan(result) or math.isinf(result)))
+        ):
             self.logger.info(f"Обнаружена математическая аномалия в {method_name}")
             
             # Корректировка весов стратегий
-            self.test_strategy_weights['mathematical'] += self.learning_rate
+            self.learning_rates['mathematical'] *= 1.2
     
-    def _update_learning_strategy(self, vulnerability: Tuple[str, Any, Any, str]):
+    def _update_learning_strategy(self, vulnerability):
         """
-        Обновление стратегий тестирования на основе найденных уязвимостей.
+        Обновление коэффициентов обучения с учетом найденных уязвимостей.
         
         @param vulnerability: Информация об обнаруженной уязвимости
         """
-        method_name, a, b, error = vulnerability
+        method_name, args, error, calculator_type = vulnerability
         
-        # Динамическая адаптация стратегий
+        # Адаптация коэффициентов в зависимости от типа ошибки
         if "ZeroDivisionError" in error:
-            self.test_strategy_weights['edge'] += self.learning_rate
+            self.learning_rates['edge'] *= 1.5
         
         if "OverflowError" in error:
-            self.test_strategy_weights['extreme'] += self.learning_rate
+            self.learning_rates['extreme'] *= 1.5
         
-        # Нормализация весов
-        total_weight = sum(self.test_strategy_weights.values())
-        for key in self.test_strategy_weights:
-            self.test_strategy_weights[key] /= total_weight
+        if "ValueError" in error:
+            self.learning_rates['mathematical'] *= 1.5
+        
+        # Нормализация коэффициентов
+        total = sum(self.learning_rates.values())
+        for key in self.learning_rates:
+            self.learning_rates[key] /= total
     
     def run_intelligent_fuzzing(self):
         """
-        Запуск интеллектуального фаззинг-тестирования.
+        Запуск интеллектуального фаззинг-тестирования для обоих калькуляторов.
         """
-        methods_to_test = [
-            (self.calculator.add, "add"),
-            (self.calculator.subtract, "subtract"),
-            (self.calculator.multiply, "multiply"),
-            (self.calculator.divide, "divide"),
-            (self.calculator.power, "power")
+        # Тестирование простого калькулятора
+        simple_methods = [
+            (self.simple_calculator.add, "add"),
+            (self.simple_calculator.subtract, "subtract"),
+            (self.simple_calculator.multiply, "multiply"),
+            (self.simple_calculator.divide, "divide"),
+            (self.simple_calculator.power, "power")
         ]
         
-        for method, name in methods_to_test:
-            self.intelligent_test_method(method, name)
+        # Тестирование расширенного калькулятора
+        advanced_methods = [
+            (self.advanced_calculator.add, "add"),
+            (self.advanced_calculator.subtract, "subtract"),
+            (self.advanced_calculator.multiply, "multiply"),
+            (self.advanced_calculator.divide, "divide"),
+            (self.advanced_calculator.power, "power"),
+            (self.advanced_calculator.trigonometric, "trigonometric")
+        ]
+        
+        # Тестирование простого калькулятора
+        for method, name in simple_methods:
+            self.intelligent_test_method(method, name, is_advanced=False)
+        
+        # Тестирование расширенного калькулятора
+        for method, name in advanced_methods:
+            self.intelligent_test_method(method, name, is_advanced=True)
     
     def generate_fuzzing_report(self):
         """
@@ -182,7 +193,7 @@ class FuzzingAIAgent:
         
         # Визуализация стратегий
         print("\n📊 Стратегии тестирования:")
-        for strategy, weight in self.test_strategy_weights.items():
+        for strategy, weight in self.learning_rates.items():
             print(f"{strategy.capitalize()} Strategy: {weight * 100:.2f}%")
         
         print("\n🔍 Результаты тестирования:")
@@ -191,36 +202,37 @@ class FuzzingAIAgent:
         else:
             print(f"⚠️  Найдено уязвимостей: {len(self.vulnerability_history)}")
             
-            # Группировка уязвимостей по методам
-            vulnerabilities_by_method = {}
+            # Группировка уязвимостей по калькуляторам и методам
+            vulnerabilities_by_type = {}
             for vuln in self.vulnerability_history:
-                method = vuln[0]
-                if method not in vulnerabilities_by_method:
-                    vulnerabilities_by_method[method] = []
-                vulnerabilities_by_method[method].append(vuln)
+                method, args, error, calculator_type = vuln
+                if calculator_type not in vulnerabilities_by_type:
+                    vulnerabilities_by_type[calculator_type] = {}
+                
+                if method not in vulnerabilities_by_type[calculator_type]:
+                    vulnerabilities_by_type[calculator_type][method] = []
+                
+                vulnerabilities_by_type[calculator_type][method].append(vuln)
             
-            for method, vulns in vulnerabilities_by_method.items():
-                print(f"\n🚨 Метод '{method}': {len(vulns)} уязвимостей")
-                for vuln in vulns:
-                    print(f"   • Входные данные: {vuln[1], vuln[2]}")
-                    print(f"     Описание: {vuln[3]}")
+            for calc_type, methods in vulnerabilities_by_type.items():
+                print(f"\n🚨 Калькулятор: {calc_type.capitalize()}")
+                for method, vulns in methods.items():
+                    print(f"   Метод '{method}': {len(vulns)} уязвимостей")
+                    for vuln in vulns:
+                        print(f"     • Входные данные: {vuln[1]}")
+                        print(f"       Описание: {vuln[2]}")
         
         print("\n🧠 Аналитика:")
-        total_tests = sum(len(strategy()) for strategy in [
-            self._generate_random_cases, 
-            self._generate_edge_cases, 
-            self._generate_extreme_cases, 
-            self._generate_mathematical_anomalies
-        ])
-        print(f"Всего сгенерировано тестовых случаев: {total_tests}")
-        print(f"Коэффициент обучения: {self.learning_rate}")
+        print(f"Коэффициенты обучения: {self.learning_rates}")
         
         print("\n" + "=" * 50)
 
 def main():
-    """Точка входа для AI Fuzzing Agent"""
-    calculator = SimpleCalculator()
-    ai_fuzzer = FuzzingAIAgent(calculator)
+    """Точка входа для AI Fuzzing Agent с двумя калькуляторами"""
+    simple_calculator = SimpleCalculator()
+    advanced_calculator = AdvancedCalculator()
+    
+    ai_fuzzer = FuzzingAIAgent(simple_calculator, advanced_calculator)
     ai_fuzzer.run_intelligent_fuzzing()
     ai_fuzzer.generate_fuzzing_report()
 
